@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>محطة ذكية لتشغيل موقد البايوغاز — نسخة محسنة</title>
+
+  <!-- Icon & font -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;700&display=swap" rel="stylesheet">
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --primary: #00695c;
+      --accent: #ff8f00;
+      --bg: #f3f7f9;
+      --card: #fff;
+      --muted: #546e7a;
+      --danger: #d32f2f;
+      --success: #2e7d32;
+      --glass: rgba(255,255,255,0.7);
+    }
+    [data-theme="dark"]{
+      --bg:#071022; --card:#0b1220; --muted:#9fb0c0; --glass: rgba(255,255,255,0.03);
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;font-family:"Tajawal",Segoe UI,Arial;direction:rtl;background:var(--bg);color:#042f2b;
+      display:flex;gap:0;transition:background .25s ease;
+    }
+
+    /* Sidebar */
+    .sidebar{
+      width:300px;background:linear-gradient(180deg,#02302b,var(--primary));color:#fff;
+      min-height:100vh;padding:20px;display:flex;flex-direction:column;gap:14px;
+      position:sticky;top:0;backdrop-filter: blur(6px);
+    }
+    .brand{display:flex;gap:12px;align-items:center}
+    .brand .logo{font-size:30px}
+    .brand h1{margin:0;font-size:18px;line-height:1}
+    .small{font-size:13px;color:rgba(255,255,255,0.9)}
+    .side-btn{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.04);cursor:pointer;font-weight:700}
+    .side-btn:hover{background:rgba(255,255,255,0.09)}
+    .side-btn.connected{background:rgba(46,125,50,0.3);border-color:rgba(46,125,50,0.5)}
+    .side-btn.connecting{background:rgba(255,193,7,0.3);border-color:rgba(255,193,7,0.5)}
+    .side-section{margin-top:8px}
+    .side-footer{margin-top:auto;font-size:12px;opacity:0.9}
+
+    /* Connection Status */
+    .connection-status{margin-top:8px;padding:8px;border-radius:6px;background:rgba(255,255,255,0.1);font-size:12px}
+    .status-item{display:flex;justify-content:space-between;margin-bottom:4px}
+    .status-dot{width:8px;height:8px;border-radius:50%;margin-left:8px;display:inline-block}
+    .status-disconnected{background:#d32f2f}
+    .status-connecting{background:#ff8f00;animation:pulse 1.5s infinite}
+    .status-connected{background:#2e7d32}
+
+    /* Main */
+    .main{flex:1;padding:18px;overflow:auto;min-height:100vh}
+    .header-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+    .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .btn{padding:8px 12px;border-radius:8px;border:none;background:#fff;color:var(--primary);cursor:pointer;font-weight:700}
+    .btn.ghost{background:transparent;color:#024;border:1px solid rgba(2,48,36,0.08)}
+    .card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 8px 20px rgba(2,48,36,0.05);margin-bottom:12px}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .col-2{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+    .sensor-grid{display:flex;gap:12px;flex-wrap:wrap}
+    .sensor{flex:1;min-width:140px;background:linear-gradient(180deg,#fff,#f7fffb);padding:10px;border-radius:8px;transition:transform .12s}
+    .sensor:hover{transform:translateY(-3px)}
+    .label{font-weight:700;color:var(--muted);font-size:13px}
+    .value{font-size:28px;font-weight:900}
+    .small-muted{font-size:13px;color:var(--muted)}
+    .chart{height:320px;min-height:200px}
+    #log{height:160px;overflow:auto;background:#071024;color:#bfefff;padding:8px;border-radius:8px;font-family:monospace}
+    .periods{display:flex;gap:6px}
+    .badge{padding:6px 8px;border-radius:8px;background:#f0f6f8;color:#024;cursor:pointer}
+    .badge.active{background:var(--primary);color:#fff}
+    input[type="file"]{display:none}
+    footer{text-align:center;padding:14px;color:var(--muted)}
+    .alerts-stack{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+
+    /* burner */
+    .burner-toggle{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+    .burner-btn{padding:10px 14px;border-radius:10px;background:linear-gradient(180deg,var(--accent),#ffb74d);border:none;color:#111;font-weight:900;cursor:pointer}
+    .burner-on{background:linear-gradient(180deg,#43a047,#2e7d32);color:#fff}
+    .status-pill{padding:6px 10px;border-radius:999px;background:var(--glass);font-weight:700}
+
+    /* mixing control */
+    .mixing-controls{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+    .mixing-row{display:flex;gap:8px;align-items:center}
+    .mixing-row label{min-width:120px;font-weight:700}
+    .mixing-row input{flex:1;padding:8px;border-radius:6px;border:1px solid #e6eef0}
+    .mixing-status{display:flex;align-items:center;gap:8px;margin-top:8px}
+    .mixing-indicator{width:12px;height:12px;border-radius:50%;background:#d32f2f}
+    .mixing-indicator.active{background:#43a047;animation:pulse 1.5s infinite}
+
+    @keyframes pulse{0%{opacity:1}50%{opacity:0.5}100%{opacity:1}}
+    @keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+
+    /* responsive */
+    @media(max-width:1000px){ .sidebar{display:none} .col-2{grid-template-columns:1fr} }
+    @media(max-width:700px){ .chart{height:220px} #log{height:120px} }
+
+    /* small polish */
+    .side-btn i{width:22px;text-align:center}
+    #alerts .alert{padding:10px;border-radius:8px;background:#fff6e6;border-left:6px solid var(--accent);color:#4a2900}
+    .flex-between{display:flex;justify-content:space-between;align-items:center}
+    .muted{color:var(--muted)}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #eef3f4;text-align:right;font-size:13px}
+    th{background:transparent;color:var(--muted);font-weight:700}
+  </style>
+</head>
+<body data-theme="light" lang="ar">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" aria-label="لوحة التحكم">
+    <div class="brand">
+      <i class="fas fa-leaf logo"></i>
+      <div>
+        <h1>محطة ذكية لتشغيل موقد البايوغاز</h1>
+        <div class="small">النسخة المحسنة — عرض نهائي</div>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <div id="usbBtn" class="side-btn">
+        <i class="fas fa-usb"></i>
+        <span>اتصال USB</span>
+      </div>
+      <div id="bleBtn" class="side-btn">
+        <i class="fab fa-bluetooth"></i>
+        <span>اتصال BLE</span>
+      </div>
+      <div id="discBtn" class="side-btn">
+        <i class="fas fa-plug"></i>
+        <span>قطع الاتصال</span>
+      </div>
+      
+      <!-- Connection Status -->
+      <div class="connection-status">
+        <div class="status-item">
+          <span>حالة USB:</span>
+          <span>
+            <span class="status-dot status-disconnected" id="usbStatus"></span>
+            <span id="usbStatusText">غير متصل</span>
+          </span>
+        </div>
+        <div class="status-item">
+          <span>حالة Bluetooth:</span>
+          <span>
+            <span class="status-dot status-disconnected" id="bleStatus"></span>
+            <span id="bleStatusText">غير متصل</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <div id="exportCSV_side" class="side-btn"><i class="fas fa-file-csv"></i><span>تصدير CSV</span></div>
+      <label for="uploadCSV_side" class="side-btn" style="cursor:pointer"><i class="fas fa-upload"></i><span>رفع CSV</span></label>
+      <input id="uploadCSV_side" type="file" accept=".csv" />
+    </div>
+
+    <div class="side-section">
+      <div id="themeToggle" class="side-btn"><i class="fas fa-moon"></i><span>الوضع الليلي</span></div>
+      <div id="langToggle" class="side-btn"><i class="fas fa-language"></i><span>EN / AR</span></div>
+    </div>
+
+    <div class="side-section">
+      <div class="small">الفريق</div>
+      <input id="teamInput_side" type="text" value="Team BiogasPro — سلطنة عمان" style="width:100%;padding:8px;border-radius:6px;border:none;margin-top:6px" />
+      <button id="saveTeam_side" class="side-btn" style="margin-top:8px"><i class="fas fa-save"></i><span>حفظ اسم الفريق</span></button>
+    </div>
+
+    <div class="side-footer">
+      © 2025 محطة ذكية لتشغيل موقد البايوغاز — سلطنة عمان
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="header-row">
+      <div>
+        <h2 style="margin:0">محطة ذكية لتشغيل موقد البايوغاز — النسخة المحسنة</h2>
+        <div class="small-muted">مراقبة حية — الرسوم التاريخية محفوظة محليًا</div>
+      </div>
+
+      <div class="controls">
+        <button id="exportCSV_top" class="btn"><i class="fas fa-file-csv"></i> تصدير CSV</button>
+        <label for="uploadCSV_top" class="btn ghost" style="cursor:pointer"><i class="fas fa-upload"></i> رفع CSV</label>
+        <input id="uploadCSV_top" type="file" accept=".csv" />
+      </div>
+    </div>
+
+    <div class="card col-2">
+      <div>
+        <!-- Sensors & Charts -->
+        <div class="card" style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="label">المستشعرات الحية / Live Sensors</div>
+              <div class="sensor-grid" style="margin-top:8px">
+                <div class="sensor">
+                  <div class="label">درجة الحرارة</div>
+                  <div class="value" id="tempVal">—</div>
+                  <div class="small-muted">°C</div>
+                </div>
+                <div class="sensor">
+                  <div class="label">pH</div>
+                  <div class="value" id="phVal">—</div>
+                  <div class="small-muted">pH</div>
+                </div>
+                <div class="sensor">
+                  <div class="label">ضغط الغاز</div>
+                  <div class="value" id="pressVal">—</div>
+                  <div class="small-muted">بار</div>
+                </div>
+                <div class="sensor">
+                  <div class="label">الميثان</div>
+                  <div class="value" id="methVal">—</div>
+                  <div class="small-muted">%</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+              <div class="small-muted">كفاءة النظام</div>
+              <div id="gaugeText" style="font-size:28px;font-weight:900">--%</div>
+              <div class="small-muted">مؤشر مجمع من الحساسات</div>
+              <div style="margin-top:8px">
+                <button id="autoSim" class="btn ghost">تشغيل محاكاة حيّة</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Historical charts -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <h3 class="small-muted">الرسوم التاريخية</h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <div class="periods">
+                <div id="period-day" class="badge active">24h</div>
+                <div id="period-month" class="badge">30d</div>
+                <div id="period-2month" class="badge">60d</div>
+              </div>
+              <div class="small-muted">آخر تحديث: <span id="lastUpdate">-</span></div>
+            </div>
+          </div>
+          <div class="chart"><canvas id="historyChart"></canvas></div>
+        </div>
+      </div>
+
+      <aside style="min-width:260px">
+        <div class="card">
+          <h4 class="small-muted">ميثان (مخطط صغير)</h4>
+          <div class="chart"><canvas id="methChart"></canvas></div>
+          <hr style="margin:10px 0">
+          <div>
+            <h4 class="small-muted">التنبيهات</h4>
+            <div id="alerts" class="alerts-stack"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4 class="small-muted">سجل الاتصال</h4>
+          <pre id="log" aria-live="polite">المنصة جاهزة...</pre>
+        </div>
+
+        <div class="card">
+          <h4 class="small-muted">تحكم وأوامر</h4>
+          <div style="display:flex;gap:8px;margin-bottom:8px">
+            <input id="cmd" type="text" placeholder="SETT:T:36.0;FEED:1.5;" style="flex:1;padding:8px;border-radius:6px;border:1px solid #e6eef0" />
+            <button id="sendCmd" class="btn">إرسال</button>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button id="savePoint" class="btn ghost">حفظ يدوي</button>
+            <button id="burnerManual" class="burner-btn burner-on" style="margin-left:auto">تشغيل الموقد الآن</button>
+          </div>
+        </div>
+        
+        <!-- Mixing Controls -->
+        <div class="card">
+          <h4 class="small-muted">تحكم في التقليب</h4>
+          <div class="mixing-controls">
+            <div class="mixing-row">
+              <label for="mixingInterval">الفترة بين التقليب (ساعات):</label>
+              <input id="mixingInterval" type="number" min="1" max="24" value="4" />
+            </div>
+            <div class="mixing-row">
+              <label for="mixingDuration">مدة التقليب (ثواني):</label>
+              <input id="mixingDuration" type="number" min="5" max="300" value="30" />
+            </div>
+            <div style="display:flex;gap:8px">
+              <button id="setMixing" class="btn">تعيين التقليب</button>
+              <button id="mixingManual" class="btn ghost">تقليب يدوي</button>
+            </div>
+            <div class="mixing-status">
+              <div class="mixing-indicator" id="mixingIndicator"></div>
+              <span id="mixingStatusText">جاهز للتقليب</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="card">
+      <h4 class="small-muted">عن المشروع</h4>
+      <p><strong>محطة ذكية لتشغيل موقد البايوغاز</strong><br>
+      تم تطويره في سلطنة عمان للمشاركة في مسابقات الابتكار. يهدف النظام إلى تحويل النفايات إلى طاقة آمنة.</p>
+      <p class="small-muted">الفريق: <span id="teamLabel">Team BiogasPro — سلطنة عمان</span></p>
+    </div>
+
+    <footer>
+      <div class="small-muted">© 2025 محطة ذكية لتشغيل موقد البايوغاز — افتح الملف في Chrome/Edge ووصّل الأجهزة قبل العرض.</div>
+    </footer>
+  </main>
+
+<script>
+/* ================== Globals ================== */
+let port = null, reader = null, writer = null;
+let bleDevice = null, bleServer = null, bleRx = null, bleTx = null;
+const NUS_SERVICE='6e400001-b5a3-f393-e0a9-e50e24dcca9e', NUS_RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e', NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const DATASTORE_KEY = 'biogaspro_data_v2';
+
+const logEl = document.getElementById('log');
+const tempVal = document.getElementById('tempVal'), phVal = document.getElementById('phVal'), pressVal = document.getElementById('pressVal'), methVal = document.getElementById('methVal');
+const gaugeText = document.getElementById('gaugeText');
+const alertsEl = document.getElementById('alerts');
+const lastUpdateEl = document.getElementById('lastUpdate');
+const teamInput_side = document.getElementById('teamInput_side'), teamLabel = document.getElementById('teamLabel');
+
+// Connection status elements
+const usbBtn = document.getElementById('usbBtn');
+const bleBtn = document.getElementById('bleBtn');
+const usbStatus = document.getElementById('usbStatus');
+const usbStatusText = document.getElementById('usbStatusText');
+const bleStatus = document.getElementById('bleStatus');
+const bleStatusText = document.getElementById('bleStatusText');
+
+// Mixing controls
+const mixingIntervalInput = document.getElementById('mixingInterval');
+const mixingDurationInput = document.getElementById('mixingDuration');
+const mixingIndicator = document.getElementById('mixingIndicator');
+const mixingStatusText = document.getElementById('mixingStatusText');
+
+/* Data store */
+let HIST = loadHistory();
+let currentView = '24h';
+
+/* Charts */
+let historyChart = null, methChart = null;
+
+/* Connection states */
+let usbConnected = false;
+let bleConnected = false;
+
+/* Audio alert */
+const alertBeep = (() => {
+  const ctx = typeof AudioContext !== 'undefined' ? new AudioContext() : null;
+  return (freq=880, duration=0.12) => {
+    if(!ctx) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = freq;
+    o.connect(g); g.connect(ctx.destination);
+    o.start();
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+duration);
+    o.stop(ctx.currentTime+duration+0.02);
+  };
+})();
+
+/* ===== Connection Status Management ===== */
+function updateConnectionStatus() {
+  // USB Status
+  if (usbConnected) {
+    usbStatus.className = 'status-dot status-connected';
+    usbStatusText.textContent = 'متصل';
+    usbBtn.classList.add('connected');
+    usbBtn.classList.remove('connecting');
+  } else {
+    usbStatus.className = 'status-dot status-disconnected';
+    usbStatusText.textContent = 'غير متصل';
+    usbBtn.classList.remove('connected', 'connecting');
+  }
+
+  // BLE Status
+  if (bleConnected) {
+    bleStatus.className = 'status-dot status-connected';
+    bleStatusText.textContent = 'متصل';
+    bleBtn.classList.add('connected');
+    bleBtn.classList.remove('connecting');
+  } else {
+    bleStatus.className = 'status-dot status-disconnected';
+    bleStatusText.textContent = 'غير متصل';
+    bleBtn.classList.remove('connected', 'connecting');
+  }
+}
+
+function setConnecting(type) {
+  if (type === 'usb') {
+    usbStatus.className = 'status-dot status-connecting';
+    usbStatusText.textContent = 'جاري الاتصال...';
+    usbBtn.classList.add('connecting');
+  } else if (type === 'ble') {
+    bleStatus.className = 'status-dot status-connecting';
+    bleStatusText.textContent = 'جاري الاتصال...';
+    bleBtn.classList.add('connecting');
+  }
+  updateConnectionStatus();
+}
+
+/* ===== Init charts ===== */
+function initCharts(){
+  const hctx = document.getElementById('historyChart').getContext('2d');
+  historyChart = new Chart(hctx, {
+    type:'line',
+    data:{labels:[],datasets:[
+      {label:'Temperature (°C)',data:[],borderColor:'#00695c',tension:0.25,pointRadius:0,yAxisID:'y'},
+      {label:'pH',data:[],borderColor:'#ff8f00',tension:0.25,pointRadius:0,yAxisID:'y1'},
+      {label:'Pressure (bar)',data:[],borderColor:'#263238',tension:0.25,pointRadius:0,yAxisID:'y2'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{position:'left'},y1:{position:'right',grid:{drawOnChartArea:false}},y2:{display:false}}}
+  });
+
+  const mctx = document.getElementById('methChart').getContext('2d');
+  methChart = new Chart(mctx,{type:'line',data:{labels:[],datasets:[{label:'Methane %',data:[],borderColor:'#8e44ad',fill:true,backgroundColor:'rgba(142,68,173,0.08)'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{min:0,max:100}}}});
+}
+
+/* ===== Utils ===== */
+function appendLog(text){
+  const ts = new Date().toLocaleTimeString();
+  logEl.textContent = ts + ' | ' + text + '\n' + logEl.textContent;
+}
+function pushAlert(text, level='warning'){
+  const d=document.createElement('div');
+  d.className='alert';
+  d.style.borderLeft='6px solid '+(level==='danger'?getComputedStyle(document.documentElement).getPropertyValue('--danger')||'#d32f2f':'var(--accent)');
+  d.textContent = (level==='danger'?'خطر: ':'تنبيه: ') + text;
+  alertsEl.prepend(d);
+  alertBeep(600, 0.15);
+  setTimeout(()=>d.remove(),15000);
+}
+function saveHistory(){ try{ localStorage.setItem(DATASTORE_KEY, JSON.stringify(HIST)); appendLog('Saved history ('+HIST.length+')'); }catch(e){ appendLog('Save error: '+e)} }
+function loadHistory(){ try{ const s=localStorage.getItem(DATASTORE_KEY); return s?JSON.parse(s):[]; }catch(e){ return []; } }
+
+/* ===== Parse incoming lines ===== */
+function parseLine(line){
+  line = line.trim();
+  if(!line) return null;
+  // key:value;T:36.1;PH:7.0;P:0.9;M:72
+  if(line.includes(':') && (line.toUpperCase().includes('PH') || line.toUpperCase().includes('T') || line.toUpperCase().includes('M'))){
+    const parts = line.split(/[;,\s]+/);
+    const obj = {};
+    parts.forEach(p=>{
+      const kv=p.split(':'); if(kv.length>=2){ const k=kv[0].replace(/[^A-Za-z0-9]/g,'').toUpperCase(); const v=parseFloat(kv[1]); obj[k]=isNaN(v)?kv[1]:v; }
+    });
+    return { temperature: obj.T ?? obj.TEMP ?? null, ph: obj.PH ?? null, pressure: obj.P ?? obj.PRESS ?? null, methane: obj.M ?? obj.METH ?? null };
+  }
+  // fallback comma-separated: temp,pH,pressure,methane
+  const parts = line.split(/[,\s]+/).map(s=>s.trim()).filter(s=>s!=='');
+  if(parts.length>=3){
+    const t=parseFloat(parts[0]), pH=parseFloat(parts[1]), p=parseFloat(parts[2]), m=parts.length>=4?parseFloat(parts[3]):null;
+    return { temperature: isNaN(t)?null:t, ph: isNaN(pH)?null:pH, pressure: isNaN(p)?null:p, methane: isNaN(m)?null:m };
+  }
+  return null;
+}
+
+/* ===== Efficiency calculation & UI update ===== */
+function calculateEfficiency(temp,ph,press,meth){
+  if(temp === null || ph === null || press === null || meth === null) return null;
+  let score=0;
+  if(temp>=35 && temp<=38) score+=25; else if(temp>=33 && temp<=40) score+=20; else score+=10;
+  if(ph>=6.8 && ph<=7.5) score+=25; else if(ph>=6.5 && ph<=7.8) score+=20; else score+=10;
+  if(press>=0.7 && press<=1.2) score+=25; else if(press>=0.5 && press<=1.5) score+=20; else score+=10;
+  if(meth>=70) score+=25; else if(meth>=65) score+=20; else score+=10;
+  return Math.min(100, Math.round(score));
+}
+
+function pushRecord(obj){
+  const eff = calculateEfficiency(obj.temperature, obj.ph, obj.pressure, obj.methane);
+  const rec = { time: new Date().toISOString(), temperature: obj.temperature, ph: obj.ph, pressure: obj.pressure, methane: obj.methane, efficiency: eff };
+  HIST.push(rec);
+  saveHistory();
+  updateDisplays(rec);
+}
+
+function updateDisplays(rec){
+  if(rec.temperature != null) tempVal.textContent = rec.temperature.toFixed(1); else tempVal.textContent = "—";
+  if(rec.ph != null) phVal.textContent = rec.ph.toFixed(2); else phVal.textContent = "—";
+  if(rec.pressure != null) pressVal.textContent = rec.pressure.toFixed(2); else pressVal.textContent = "—";
+  if(rec.methane != null) methVal.textContent = Math.round(rec.methane); else methVal.textContent = "—";
+  if(rec.efficiency != null) gaugeText.textContent = rec.efficiency + '%'; else gaugeText.textContent = "--%";
+  lastUpdateEl.textContent = new Date(rec.time).toLocaleString();
+  addToCharts(rec);
+
+  // alerts
+  if(rec.temperature != null && (rec.temperature<33||rec.temperature>40)) pushAlert('درجة الحرارة خارج النطاق: '+rec.temperature.toFixed(1),'danger');
+  if(rec.ph != null && (rec.ph<6.5||rec.ph>7.8)) pushAlert('pH خارج النطاق: '+rec.ph.toFixed(2),'warning');
+  if(rec.methane != null && rec.methane<70) pushAlert('نسبة الميثان منخفضة: '+rec.methane.toFixed(0),'warning');
+}
+
+/* ===== Charts helpers ===== */
+function addToCharts(rec){
+  if(rec.methane != null) {
+    methChart.data.labels.push(new Date(rec.time).toLocaleTimeString());
+    methChart.data.datasets[0].data.push(rec.methane);
+    if(methChart.data.labels.length>60){ methChart.data.labels.shift(); methChart.data.datasets[0].data.shift(); }
+    methChart.update('none');
+  }
+  renderHistory(currentView);
+}
+
+function renderHistory(period){
+  currentView = period;
+  let cutoff = Date.now();
+  if(period==='24h') cutoff -= 24*3600*1000;
+  else if(period==='30d') cutoff -= 30*24*3600*1000;
+  else if(period==='60d') cutoff -= 60*24*3600*1000;
+  const filtered = HIST.filter(r=>new Date(r.time).getTime() >= cutoff);
+  historyChart.data.labels = filtered.map(r=> new Date(r.time).toLocaleString());
+  historyChart.data.datasets[0].data = filtered.map(r=> r.temperature);
+  historyChart.data.datasets[1].data = filtered.map(r=> r.ph);
+  historyChart.data.datasets[2].data = filtered.map(r=> r.pressure);
+  historyChart.update('none');
+}
+
+/* ===== Export CSV ===== */
+function exportCSV(){
+  if(HIST.length===0){ alert('No data to export / لا توجد بيانات للتصدير'); return; }
+  const header = ['time','temperature','ph','pressure','methane','efficiency'];
+  const rows = HIST.map(r => [r.time, r.temperature==null?'':r.temperature, r.ph==null?'':r.ph, r.pressure==null?'':r.pressure, r.methane==null?'':r.methane, r.efficiency==null?'':r.efficiency].join(','));
+  const csv = [header.join(',')].concat(rows).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download='biogas_history_'+(new Date().toISOString().split('T')[0])+'.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  appendLog('Exported CSV ('+HIST.length+' rows)');
+}
+
+/* ===== Import CSV ===== */
+function importCSV(file){
+  const reader = new FileReader();
+  reader.onload = e => {
+    const txt = e.target.result;
+    const lines = txt.split(/\r?\n/).map(s=>s.trim()).filter(s=>s!=='');
+    let start = 0;
+    if(lines[0].toLowerCase().includes('time') || lines[0].includes('temperature')) start=1;
+    for(let i=start;i<lines.length;i++){
+      const cols = lines[i].split(',');
+      if(cols.length>=3){
+        const t = cols[0] ? new Date(cols[0]).toISOString() : new Date().toISOString();
+        const rec = { time: t, temperature: cols[1]===''?null:parseFloat(cols[1]), ph: cols[2]===''?null:parseFloat(cols[2]), pressure: cols[3]===''?null:parseFloat(cols[3]), methane: cols[4]===''?null:parseFloat(cols[4]), efficiency: cols[5]===''?null:parseFloat(cols[5]) };
+        HIST.push(rec);
+      }
+    }
+    saveHistory();
+    appendLog('Imported CSV ('+(lines.length-start)+' rows)');
+    renderHistory(currentView);
+  };
+  reader.readAsText(file);
+}
+
+/* ===== Web Serial helpers ===== */
+async function openPort(p){
+  try{
+    if(!p.readable || !p.writable){ await p.open({ baudRate: 115200 }); }
+    appendLog('USB opened (port).');
+    port = p;
+    const decoder = new TextDecoderStream();
+    const encoder = new TextEncoderStream();
+    port.readable.pipeTo(decoder.writable);
+    encoder.readable.pipeTo(port.writable);
+    reader = decoder.readable.getReader();
+    writer = encoder.writable.getWriter ? encoder.writable.getWriter() : port.writable.getWriter();
+    
+    usbConnected = true;
+    updateConnectionStatus();
+    appendLog('USB connection established successfully');
+    
+    readLoopSerial();
+  }catch(e){ 
+    appendLog('openPort error: '+e); 
+    usbConnected = false;
+    updateConnectionStatus();
+  }
+}
+
+async function connectUSB(){
+  if(!('serial' in navigator)){ 
+    appendLog('Web Serial not supported in this browser'); 
+    alert('متصفحك لا يدعم اتصال USB. يرجى استخدام Chrome أو Edge.');
+    return; 
+  }
+  
+  try{
+    setConnecting('usb');
+    appendLog('Requesting USB device...');
+    
+    const requestedPort = await navigator.serial.requestPort();
+    appendLog('USB device selected, opening connection...');
+    
+    await openPort(requestedPort);
+    
+  }catch(e){ 
+    appendLog('USB connection failed: '+e); 
+    usbConnected = false;
+    updateConnectionStatus();
+    
+    if(e.name === 'NotFoundError') {
+      alert('لم يتم العثور على أي جهاز USB. يرجى التأكد من توصيل الجهاز.');
+    } else if(e.name === 'SecurityError') {
+      alert('خطأ في الأمان: يرجى التأكد من استخدام HTTPS أو localhost.');
+    } else if(e.name === 'NotAllowedError') {
+      alert('تم رفض الإذن. يرجى السماح بالوصول إلى الأجهزة التسلسلية.');
+    } else {
+      alert('خطأ في الاتصال: ' + e.message);
+    }
+  }
+}
+
+async function autoConnectSerial(){
+  if(!('serial' in navigator)) return;
+  
+  try{
+    const ports = await navigator.serial.getPorts();
+    if(ports && ports.length>0){
+      appendLog('Found previously-authorized USB port, opening...');
+      setConnecting('usb');
+      await openPort(ports[0]);
+      return true;
+    }
+  }catch(e){ 
+    appendLog('Auto-connect USB error: '+e); 
+  }
+  return false;
+}
+
+async function readLoopSerial(){
+  appendLog('Start reading serial data...');
+  try{
+    while(usbConnected){
+      const { value, done } = await reader.read();
+      if(done) break;
+      if(value){
+        const lines = value.split(/\r?\n/);
+        lines.forEach(l=>{
+          if(!l.trim()) return;
+          appendLog('RX: '+l);
+          const p = parseLine(l);
+          if(p) pushRecord(p);
+        });
+      }
+    }
+  }catch(e){ 
+    appendLog('Serial read stopped: '+e); 
+    usbConnected = false;
+    updateConnectionStatus();
+  }
+}
+
+/* ===== BLE ===== */
+async function connectBLE(){
+  if(!navigator.bluetooth){ 
+    appendLog('Web Bluetooth not supported'); 
+    alert('متصفحك لا يدعم Bluetooth. يرجى استخدام Chrome أو Edge.');
+    return; 
+  }
+  
+  try{
+    setConnecting('ble');
+    appendLog('Scanning for BLE devices...');
+    
+    const dev = await navigator.bluetooth.requestDevice({ 
+      acceptAllDevices: true,
+      optionalServices: [NUS_SERVICE] 
+    });
+    
+    appendLog('BLE device selected: ' + (dev.name || 'Unknown'));
+    bleDevice = dev;
+    
+    bleDevice.addEventListener('gattserverdisconnected', ()=>{ 
+      appendLog('BLE disconnected'); 
+      bleConnected = false;
+      updateConnectionStatus();
+    });
+    
+    appendLog('Connecting to BLE device...');
+    const server = await bleDevice.gatt.connect();
+    appendLog('Connected to BLE device');
+    
+    const svc = await server.getPrimaryService(NUS_SERVICE);
+    bleRx = await svc.getCharacteristic(NUS_RX);
+    bleTx = await svc.getCharacteristic(NUS_TX);
+    
+    await bleTx.startNotifications();
+    bleTx.addEventListener('characteristicvaluechanged', e => {
+      const v = new TextDecoder().decode(e.target.value);
+      const lines = v.split(/\r?\n/); 
+      lines.forEach(l=>{ 
+        if(!l.trim()) return; 
+        appendLog('BLE RX: '+l); 
+        const p=parseLine(l); 
+        if(p) pushRecord(p); 
+      });
+    });
+    
+    bleConnected = true;
+    updateConnectionStatus();
+    appendLog('BLE connection ready');
+    
+  }catch(e){ 
+    appendLog('BLE connection error: '+e); 
+    bleConnected = false;
+    updateConnectionStatus();
+    
+    if(e.name === 'NotFoundError') {
+      alert('لم يتم العثور على أي جهاز Bluetooth. يرجى التأكد من تشغيل الجهاز.');
+    } else if(e.name === 'NotAllowedError') {
+      alert('تم إلغاء اختيار الجهاز أو رفض الإذن.');
+    } else {
+      alert('خطأ في الاتصال Bluetooth: ' + e.message);
+    }
+  }
+}
+
+/* ===== Send command ===== */
+async function sendCommand(text){
+  appendLog('Send: '+text);
+  let sent = false;
+  
+  try{ 
+    if(writer){ 
+      const enc=new TextEncoder(); 
+      await writer.write(enc.encode(text+'\n')); 
+      appendLog('Sent via USB'); 
+      sent = true;
+    } 
+  }catch(e){ appendLog('Send USB error: '+e); }
+  
+  try{ 
+    if(bleRx){ 
+      const enc=new TextEncoder(); 
+      await bleRx.writeValue(enc.encode(text+'\n')); 
+      appendLog('Sent via BLE'); 
+      sent = true;
+    } 
+  }catch(e){ appendLog('Send BLE error: '+e); }
+  
+  if(!sent) appendLog('No active connection to send command');
+}
+
+/* ===== Disconnect All ===== */
+async function disconnectAll(){
+  try{
+    // Disconnect USB
+    if(reader){ 
+      await reader.cancel(); 
+      reader=null; 
+    }
+    if(writer){ 
+      try{ writer.close && await writer.close(); }catch(e){} 
+      writer=null; 
+    }
+    if(port){ 
+      await port.close(); 
+      port=null; 
+    }
+    usbConnected = false;
+    
+    // Disconnect BLE
+    if(bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+      await bleDevice.gatt.disconnect();
+    }
+    bleConnected = false;
+    
+    updateConnectionStatus();
+    appendLog('All connections disconnected');
+    
+  }catch(e){ appendLog('Disconnect error: '+e); }
+}
+
+/* ===== Mixing Control Functions ===== */
+function setMixing(){
+  const interval = parseInt(mixingIntervalInput.value);
+  const duration = parseInt(mixingDurationInput.value);
+  
+  if(isNaN(interval) || interval < 1 || interval > 24) {
+    alert('يرجى إدخال فترة صحيحة بين 1 و 24 ساعة');
+    return;
+  }
+  
+  if(isNaN(duration) || duration < 5 || duration > 300) {
+    alert('يرجى إدخال مدة صحيحة بين 5 و 300 ثانية');
+    return;
+  }
+  
+  const command = `MIXING:SET:${interval}:${duration}`;
+  sendCommand(command);
+  appendLog(`تم تعيين التقليب: كل ${interval} ساعة لمدة ${duration} ثانية`);
+  
+  // Update UI
+  mixingStatusText.textContent = `مضبوط: كل ${interval} ساعة لمدة ${duration} ثانية`;
+  mixingIndicator.classList.add('active');
+}
+
+function manualMixing(){
+  const duration = parseInt(mixingDurationInput.value);
+  if(isNaN(duration) || duration < 5 || duration > 300) {
+    alert('يرجى إدخال مدة صحيحة بين 5 و 300 ثانية');
+    return;
+  }
+  
+  const command = `MIXING:MANUAL:${duration}`;
+  sendCommand(command);
+  appendLog(`بدء التقليب اليدوي لمدة ${duration} ثانية`);
+  
+  // Update UI
+  mixingStatusText.textContent = `جاري التقليب...`;
+  mixingIndicator.classList.add('active');
+  
+  // Reset after duration
+  setTimeout(() => {
+    mixingStatusText.textContent = `جاهز للتقليب`;
+    mixingIndicator.classList.remove('active');
+  }, duration * 1000);
+}
+
+/* ===== Event Listeners ===== */
+document.addEventListener('DOMContentLoaded', async ()=>{
+  initCharts();
+  renderHistory('24h');
+  updateConnectionStatus();
+  appendLog('System ready. Loading history: ' + HIST.length + ' records');
+  
+  // Auto attempt USB connect on load
+  setTimeout(async ()=>{
+    const connected = await autoConnectSerial();
+    if(!connected) {
+      appendLog('No auto-connect USB devices found');
+    }
+  }, 1000);
+
+  // Connection buttons
+  document.getElementById('usbBtn').addEventListener('click', connectUSB);
+  document.getElementById('bleBtn').addEventListener('click', connectBLE);
+  document.getElementById('discBtn').addEventListener('click', disconnectAll);
+
+  // Mixing controls
+  document.getElementById('setMixing').addEventListener('click', setMixing);
+  document.getElementById('mixingManual').addEventListener('click', manualMixing);
+
+  // Other event listeners
+  document.getElementById('exportCSV_side').addEventListener('click', exportCSV);
+  document.getElementById('exportCSV_top').addEventListener('click', exportCSV);
+  document.getElementById('uploadCSV_side').addEventListener('change', e=>{ if(e.target.files[0]) importCSV(e.target.files[0]); e.target.value=''; });
+  document.getElementById('uploadCSV_top').addEventListener('change', e=>{ if(e.target.files[0]) importCSV(e.target.files[0]); e.target.value=''; });
+  document.getElementById('themeToggle').addEventListener('click', ()=>{ const t=document.body.getAttribute('data-theme'); document.body.setAttribute('data-theme', t==='light'?'dark':'light'); });
+  document.getElementById('langToggle').addEventListener('click', ()=>{ alert('Toggle language — not implemented in demo'); });
+  document.getElementById('saveTeam_side').addEventListener('click', ()=>{ teamLabel.textContent = teamInput_side.value; appendLog('Team name saved'); });
+  document.getElementById('sendCmd').addEventListener('click', ()=>{ const c=document.getElementById('cmd').value; if(c) sendCommand(c); });
+  document.getElementById('savePoint').addEventListener('click', ()=>{ pushRecord({ temperature: parseFloat(tempVal.textContent)||null, ph: parseFloat(phVal.textContent)||null, pressure: parseFloat(pressVal.textContent)||null, methane: parseFloat(methVal.textContent)||null }); });
+  document.getElementById('burnerManual').addEventListener('click', ()=>{ sendCommand('BURNER:TOGGLE'); });
+  document.getElementById('autoSim').addEventListener('click', ()=>{ 
+    const t=35+Math.random()*5, p=6.8+Math.random()*1, pr=0.8+Math.random()*0.5, m=65+Math.random()*15;
+    pushRecord({ temperature: t, ph: p, pressure: pr, methane: m });
+    appendLog('Simulated data point');
+  });
+  document.getElementById('period-day').addEventListener('click', ()=>{ document.querySelectorAll('.badge').forEach(b=>b.classList.remove('active')); document.getElementById('period-day').classList.add('active'); renderHistory('24h'); });
+  document.getElementById('period-month').addEventListener('click', ()=>{ document.querySelectorAll('.badge').forEach(b=>b.classList.remove('active')); document.getElementById('period-month').classList.add('active'); renderHistory('30d'); });
+  document.getElementById('period-2month').addEventListener('click', ()=>{ document.querySelectorAll('.badge').forEach(b=>b.classList.remove('active')); document.getElementById('period-2month').classList.add('active'); renderHistory('60d'); });
+});
+</script>
+</body>
+</html>
